@@ -1,0 +1,52 @@
+name: Build THIEF (macOS)
+
+on:
+  push:
+    paths:
+      - "Thief/**"
+      - ".github/workflows/build-thief.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: Thief
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Space Mono font (SIL Open Font License)
+        continue-on-error: true
+        run: |
+          mkdir -p Resources
+          for f in SpaceMono-Regular SpaceMono-Bold SpaceMono-Italic; do
+            curl -sSfL -o Resources/$f.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/$f.ttf"
+          done
+          curl -sSfL -o Resources/OFL.txt "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/OFL.txt"
+          ls -la Resources
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: "Build (universal: Apple Silicon + Intel)"
+        run: cmake --build build --config Release -j4
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp -R "build/Thief_artefacts/Release/AU/THIEF.component" dist/
+          cp -R "build/Thief_artefacts/Release/VST3/THIEF.vst3" dist/
+          cp -R "build/Thief_artefacts/Release/Standalone/THIEF.app" dist/
+          codesign --force --deep -s - "dist/THIEF.component" "dist/THIEF.vst3" "dist/THIEF.app"
+          cd dist && zip -r -y ../Thief-mac.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thief-mac-${{ matrix.runner }}
+          path: Thief/Thief-mac.zip

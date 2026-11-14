@@ -15,6 +15,7 @@ on:
       - "Toaster/**"
       - "Bouncer/**"
       - "Snitch/**"
+      - "Thief/**"
       - ".github/workflows/build-toaster.yml"
   workflow_dispatch:
 
