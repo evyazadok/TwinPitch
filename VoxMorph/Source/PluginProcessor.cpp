@@ -17,6 +17,7 @@ VoxMorphProcessor::VoxMorphProcessor()
     pPitch   = apvts.getRawParameterValue (IDs::pitch);
     pFormant = apvts.getRawParameterValue (IDs::formant);
     pLink    = apvts.getRawParameterValue (IDs::link);
+    pWild    = apvts.getRawParameterValue (IDs::wild);
     pRobot   = apvts.getRawParameterValue (IDs::robotNote);
     pDrive   = apvts.getRawParameterValue (IDs::drive);
     pMix     = apvts.getRawParameterValue (IDs::mix);
@@ -43,6 +44,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VoxMorphProcessor::createLay
                      NormalisableRange<float> (-12.0f, 12.0f, 0.01f), 0.0f,
                      AudioParameterFloatAttributes().withLabel ("st").withStringFromValueFunction (semis)));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { IDs::link, 1 }, "Link", false));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { IDs::wild, 1 }, "Wild", false));
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { IDs::robotNote, 1 }, "Robot Note", 36, 84, 48,
                      AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); })));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { IDs::drive, 1 }, "Drive",
@@ -86,6 +88,7 @@ void VoxMorphProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     p.pitch     = pPitch->load();
     p.formant   = pFormant->load();
     p.link      = pLink->load() > 0.5f;
+    p.wild      = pWild->load() > 0.5f;
     p.robotNote = (int) pRobot->load();
     p.drive     = pDrive->load() / 100.0;
     p.mix       = pMix->load() / 100.0;

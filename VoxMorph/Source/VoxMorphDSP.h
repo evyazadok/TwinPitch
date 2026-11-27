@@ -50,11 +50,48 @@ struct Biquad
         const double w = 2 * kPi * f / sr, c = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al;
         b0 = (1 + c) * 0.5 / a0; b1 = -(1 + c) / a0; b2 = b0; a1 = -2 * c / a0; a2 = (1 - al) / a0;
     }
+    void highShelf (double sr, double f, double gainDb, double q = 0.6)
+    {
+        f = std::clamp (f, 100.0, sr * 0.45);
+        const double A = std::pow (10.0, gainDb / 40.0), w = 2 * kPi * f / sr, c = std::cos (w);
+        const double al = std::sin (w) / (2 * q), sA = 2 * std::sqrt (A) * al;
+        const double a0 = (A + 1) - (A - 1) * c + sA;
+        b0 = A * ((A + 1) + (A - 1) * c + sA) / a0;
+        b1 = -2 * A * ((A - 1) + (A + 1) * c) / a0;
+        b2 = A * ((A + 1) + (A - 1) * c - sA) / a0;
+        a1 = 2 * ((A - 1) - (A + 1) * c) / a0;
+        a2 = ((A + 1) - (A - 1) * c - sA) / a0;
+    }
     inline double process (double x)
     {
         const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
         x2 = x1; x1 = x; y2 = y1; y1 = y; return y;
     }
+};
+
+// Running measure of how bright a signal is: energy above 4.5 kHz against the energy
+// of the vowel body (300 Hz - 2.5 kHz), both smoothed over ~120 ms.
+struct BrightnessMeter
+{
+    Biquad bodyHP, bodyLP, airHP1, airHP2;
+    double eBody = 0, eAir = 0, c = 0.001;
+    void prepare (double sr)
+    {
+        bodyHP.highPass (sr, 300.0); bodyLP.lowPass (sr, 2500.0);
+        airHP1.highPass (sr, 4500.0); airHP2.highPass (sr, 4500.0);
+        c = 1.0 - std::exp (-1.0 / (0.12 * sr));
+        reset();
+    }
+    void reset() { bodyHP.reset(); bodyLP.reset(); airHP1.reset(); airHP2.reset(); eBody = eAir = 0; }
+    inline void push (double x)
+    {
+        const double a = bodyLP.process (bodyHP.process (x));
+        const double b = airHP2.process (airHP1.process (x));
+        eBody += c * (a * a - eBody);
+        eAir  += c * (b * b - eAir);
+    }
+    bool hasSignal() const { return eBody > 1.0e-8; }                       // about -80 dB
+    double tiltDb() const { return 10.0 * std::log10 ((eAir + 1.0e-12) / (eBody + 1.0e-12)); }
 };
 
 struct Smoother
@@ -153,6 +190,7 @@ struct Params
     double drive     = 0.0;   // 0..1
     double mix       = 1.0;   // 0..1
     double outputDb  = 0.0;
+    bool   wild      = false; // false = SAFE (natural, keeps brightness), true = WILD (raw, extreme, weird)
 };
 
 //==============================================================================
@@ -182,6 +220,9 @@ public:
         markLP.lowPass (sr, 1000.0, 0.6);
         dcBlock.highPass (sr, 15.0);
         tone.lowPass (sr, 16000.0);
+        meterDry.prepare (sr); meterWet.prepare (sr);
+        shelf.highShelf (sr, 3500.0, 0.0);
+        tiltGainDb = 0.0; appliedGainDb = 0.0; ctrlCount = 0;
 
         for (auto* sm : { &driveSm, &mixSm, &outSm }) sm->prepare (sr, 40.0);
         primed = false;
@@ -200,6 +241,8 @@ public:
         s = (double) latency;     // first grain maps to input time 0
         quantNote = -1000;
         decLP.reset(); markLP.reset(); dcBlock.reset(); tone.reset();
+        meterDry.reset(); meterWet.reset(); shelf.reset();
+        tiltGainDb = 0.0; appliedGainDb = 0.0; ctrlCount = 0;
     }
 
     int getLatencySamples() const { return latency; }
@@ -242,6 +285,29 @@ public:
 
             // read wet output for this sample
             double wet = acc[idx]; acc[idx] = 0.0f;
+
+            // brightness matching: keep the output as bright as the vocal that went in
+            {
+                const size_t bi = (size_t) ((n - latency) & mask);
+                const double dm = n >= latency ? 0.5 * ((double) dryL[bi] + (double) dryR[bi]) : 0.0;
+                meterDry.push (dm); meterWet.push (wet);
+                if (++ctrlCount >= 64)
+                {
+                    ctrlCount = 0;
+                    double target = tiltGainDb;                       // hold while there is silence
+                    if (params.wild)
+                        target = 0.0;                                 // WILD: leave the spectrum alone
+                    else if (meterDry.hasSignal() && meterWet.hasSignal())
+                        target = std::clamp (meterDry.tiltDb() - meterWet.tiltDb(), -9.0, 9.0);
+                    tiltGainDb += 0.04 * (target - tiltGainDb);
+                    if (std::abs (tiltGainDb - appliedGainDb) > 0.01)
+                    {
+                        appliedGainDb = tiltGainDb;
+                        shelf.highShelf (sr, 3500.0, appliedGainDb);
+                    }
+                }
+                if (std::abs (appliedGainDb) > 0.01) wet = shelf.process (wet);
+            }
 
             // drive
             const double dr = driveSm.next();
@@ -381,8 +447,10 @@ private:
             outputHz.store (0.0f);
         }
 
-        const double fSemis = params.formant + (params.link ? shiftSemis : 0.0);
-        const double f = std::clamp (std::exp2 (fSemis / 12.0), 0.5, 2.0);
+        double fSemis = params.formant + (params.link ? shiftSemis : 0.0);
+        if (params.wild) fSemis *= 1.5;                         // WILD reaches +-18 st
+        else if (! voiced) fSemis *= 0.4;                       // SAFE: s, sh and breath keep their natural air
+        const double f = std::clamp (std::exp2 (fSemis / 12.0), params.wild ? 0.35 : 0.5, params.wild ? 2.8 : 2.0);
 
         double hOutL = std::min (hInL / f, (double) lead - 2.0);
         double hOutR = std::min (hInR / f, (double) lead - 2.0);
@@ -431,7 +499,10 @@ private:
     std::vector<float> inBuf, lpBuf, acc, dryL, dryR;
     std::deque<Mark> marks;
     PitchTracker tracker;
-    Biquad decLP, markLP, dcBlock, tone;
+    Biquad decLP, markLP, dcBlock, tone, shelf;
+    BrightnessMeter meterDry, meterWet;
+    double tiltGainDb = 0.0, appliedGainDb = 0.0;
+    int ctrlCount = 0;
     Smoother driveSm, mixSm, outSm;
     Params params;
     bool primed = false;

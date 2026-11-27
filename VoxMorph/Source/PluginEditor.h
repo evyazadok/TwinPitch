@@ -58,6 +58,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> modeAtt;
     juce::TextButton linkButton { "LINK" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> linkAtt;
+    juce::TextButton wildButton { "WILD" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> wildAtt;
     NoteDisplay display;
     int mode = 0;
 

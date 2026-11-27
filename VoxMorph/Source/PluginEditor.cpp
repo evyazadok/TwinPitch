@@ -136,8 +136,8 @@ VoxMorphEditor::VoxMorphEditor (VoxMorphProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p)
 {
     setLookAndFeel (&lnf);
-    setupKnob (pitch,   IDs::pitch,     "PITCH",      true,  false);
-    setupKnob (formant, IDs::formant,   "FORMANT",    false, true);
+    setupKnob (pitch,   IDs::pitch,     "PITCH",      false, false);
+    setupKnob (formant, IDs::formant,   "FORMANT",    true,  true);
     setupKnob (robot,   IDs::robotNote, "ROBOT NOTE", false, false);
     setupKnob (drive,   IDs::drive,     "DRIVE",      false, true);
     setupKnob (mix,     IDs::mix,       "MIX",        false, false);
@@ -160,6 +160,12 @@ VoxMorphEditor::VoxMorphEditor (VoxMorphProcessor& p)
     linkButton.setTooltip ("Formant follows pitch");
     linkAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, IDs::link, linkButton);
     addAndMakeVisible (linkButton);
+
+    wildButton.setClickingTogglesState (true);
+    wildButton.getProperties().set ("violet", true);
+    wildButton.setTooltip ("Off = SAFE: natural and clean, keeps the vocal's brightness. On = WILD: raw, extreme, weird");
+    wildAtt = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, IDs::wild, wildButton);
+    addAndMakeVisible (wildButton);
     addAndMakeVisible (display);
     setSize (960, 780);
     setScaleFactor (0.75f);     // the plugin window is 720 x 585
@@ -172,7 +178,8 @@ void VoxMorphEditor::timerCallback()
 {
     pitch.slider.setEnabled (mode != 2);   // robot ignores the pitch knob
     robot.slider.setEnabled (mode == 2);
-    pitch.slider.getProperties().set ("label", mode == 1 ? "TRANSPOSE + SNAP" : "PITCH");
+    pitch.slider.getProperties().set ("label", mode == 1 ? "PITCH+SNAP" : "PITCH");
+    wildButton.setButtonText (wildButton.getToggleState() ? "WILD" : "SAFE");
     repaint();
 }
 
@@ -224,13 +231,14 @@ void VoxMorphEditor::paint (Graphics& g)
 
 void VoxMorphEditor::resized()
 {
-    pitch.slider.setBounds (290 - 170, 350 - 170, 340, 340);
+    formant.slider.setBounds (290 - 170, 350 - 170, 340, 340);
     for (int i = 0; i < 3; ++i) modeButtons[i].setBounds (564 + i * 106, 44, 100, 40);
-    Knob* top[3] = { &formant, &robot, &drive };
+    Knob* top[3] = { &pitch, &robot, &drive };
     const int xs[3] = { 600, 712, 824 };
     for (int i = 0; i < 3; ++i) top[i]->slider.setBounds (xs[i] - 46, 300 - 46, 92, 114);
     mix.slider.setBounds (600 - 46, 480 - 46, 92, 114);
     output.slider.setBounds (712 - 46, 480 - 46, 92, 114);
     linkButton.setBounds (788, 454, 92, 40);
+    wildButton.setBounds (788, 504, 92, 40);
     display.setBounds (96, 628, 620, 110);
 }

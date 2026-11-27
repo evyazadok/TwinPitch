@@ -8,6 +8,7 @@ namespace IDs
     inline constexpr const char* pitch     = "pitch";
     inline constexpr const char* formant   = "formant";
     inline constexpr const char* link      = "link";
+    inline constexpr const char* wild      = "wild";
     inline constexpr const char* robotNote = "robotNote";
     inline constexpr const char* drive     = "drive";
     inline constexpr const char* mix       = "mix";
@@ -50,7 +51,7 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    std::atomic<float> *pMode, *pPitch, *pFormant, *pLink, *pRobot, *pDrive, *pMix, *pOut;
+    std::atomic<float> *pMode, *pPitch, *pFormant, *pLink, *pWild, *pRobot, *pDrive, *pMix, *pOut;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoxMorphProcessor)
 };
