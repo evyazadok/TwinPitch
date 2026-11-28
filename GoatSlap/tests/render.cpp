@@ -21,6 +21,7 @@ int main (int argc, char** argv)
         else if (k == "age") p.age = v; else if (k == "sat") p.saturate = v; else if (k == "heads") p.heads = (int) v;
         else if (k == "dbl") p.dbl = v > 0; else if (k == "throw") p.throwOn = v > 0; else if (k == "tipsy") p.tipsy = v;
         else if (k == "chaos") p.chaos = (uint32_t) v; else if (k == "feel") p.feelMs = v;
+        else if (k == "pace") p.pace = (int) v; else if (k == "echoes") p.feedback = goatslap::echoesToFeedback (v);
     }
     goatslap::Engine e; e.prepare (48000.0); e.setParams (p);
     goatslap::Rng g; g.s = 777;
@@ -31,7 +32,7 @@ int main (int argc, char** argv)
             goatslap::Params q; q.timeMs = 20 + g.uni() * 600; q.mix = g.uni(); q.aux = g.uni() > 0.7; q.distance = g.uni(); q.room = g.uni();
             q.tone = g.bi(); q.width = g.uni(); q.feedback = g.uni() * 0.9; q.duckOn = g.uni() > 0.5; q.duck = g.uni(); q.machine = (int) (g.uni() * 8);
             q.speed = (int) (g.uni() * 3); q.age = g.uni(); q.saturate = g.uni(); q.heads = 1 + (int) (g.uni() * 3); q.dbl = g.uni() > 0.5;
-            q.throwOn = g.uni() > 0.8; q.tipsy = g.uni(); q.chaos = g.u32() & 31; q.feelMs = g.bi() * 20; e.setParams (q);
+            q.throwOn = g.uni() > 0.8; q.tipsy = g.uni(); q.chaos = g.u32() & 511; q.pace = 1 << (int) (g.uni() * 3); q.feelMs = g.bi() * 20; e.setParams (q);
         }
         const int n = (int) std::min<size_t> (256, L.size() - pos);
         e.process (L.data() + pos, R.data() + pos, n);

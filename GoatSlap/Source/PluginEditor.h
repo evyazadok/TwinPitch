@@ -82,11 +82,11 @@ private:
     GSLookAndFeel lnf;
 
     // main view
-    Knob timeDiv, timeMs, mix, distance, tone;
+    Knob timeDiv, timeMs, mix, distance, echoes;
     // MORE view
-    Knob room, width, feedback, duckAmt, feel, age, saturate, output;
-    Toggle sync, chRev, chOct, chStut, chRoom, chWob;
-    Choice heads, speed;
+    Knob room, width, duckAmt, feel, age, saturate, output;
+    Toggle sync, chRev, chOct, chStut, chRoom, chWob, chStop, chGate, chHalf, chRoll;
+    Choice heads, speed, pace;
     // bottom
     Choice machine;
     Toggle duck, dbl;

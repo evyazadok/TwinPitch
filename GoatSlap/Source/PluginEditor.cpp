@@ -214,11 +214,10 @@ GoatSlapEditor::GoatSlapEditor (GoatSlapProcessor& p)
     setupKnob (timeMs, IDs::timeMs, "TIME", true);
     setupKnob (mix, IDs::mix, "MIX", true);
     setupKnob (distance, IDs::distance, "DISTANCE", true);
-    setupKnob (tone, IDs::tone, "TONE", true);
+    setupKnob (echoes, IDs::feedback, "ECHOES", true);
 
     setupKnob (room, IDs::room, "ROOM", false);
     setupKnob (width, IDs::width, "WIDTH", false);
-    setupKnob (feedback, IDs::feedback, "FEEDBACK", false);
     setupKnob (duckAmt, IDs::duck, "DUCK AMT", false);
     setupKnob (feel, IDs::feel, "FEEL", false);
     setupKnob (age, IDs::age, "AGE", false);
@@ -232,8 +231,13 @@ GoatSlapEditor::GoatSlapEditor (GoatSlapProcessor& p)
     setupToggle (chStut, IDs::chStutter, "STUT");
     setupToggle (chRoom, IDs::chRoom, "ROOM");
     setupToggle (chWob, IDs::chWobble, "WOB");
+    setupToggle (chStop, IDs::chStop, "STOP");
+    setupToggle (chGate, IDs::chGate, "GATE");
+    setupToggle (chHalf, IDs::chHalf, "HALF");
+    setupToggle (chRoll, IDs::chRoll, "ROLL");
     setupChoice (heads, IDs::heads, { "1", "2", "3" });
     setupChoice (speed, IDs::speed, { "7.5", "15", "30" });
+    setupChoice (pace, IDs::pace, { "1", "2", "4" });
 
     StringArray machines; for (int i = 0; i < 8; ++i) machines.add (goatslap::getMachine (i).name);
     setupChoice (machine, IDs::machine, machines);
@@ -321,9 +325,10 @@ void GoatSlapEditor::timerCallback()
 
     timeDiv.slider.setVisible (! showMore && s);
     timeMs.slider.setVisible (! showMore && ! s);
-    for (auto* k : { &mix, &distance, &tone }) k->slider.setVisible (! showMore);
-    for (auto* k : { &room, &width, &feedback, &duckAmt, &feel, &age, &saturate, &output }) k->slider.setVisible (showMore);
-    for (auto* t : { &sync, &chRev, &chOct, &chStut, &chRoom, &chWob }) t->button.setVisible (showMore);
+    for (auto* k : { &mix, &distance, &echoes }) k->slider.setVisible (! showMore);
+    for (auto* k : { &room, &width, &duckAmt, &feel, &age, &saturate, &output }) k->slider.setVisible (showMore);
+    for (auto* t : { &sync, &chRev, &chOct, &chStut, &chRoom, &chWob, &chStop, &chGate, &chHalf, &chRoll }) t->button.setVisible (showMore);
+    for (auto* b : pace.buttons) b->setVisible (showMore);
     for (auto* b : heads.buttons) b->setVisible (showMore);
     for (auto* b : speed.buttons) { b->setVisible (showMore); b->setEnabled (tapeMachine); }
     age.slider.setEnabled (m != 0);
@@ -339,7 +344,7 @@ void GoatSlapEditor::timerCallback()
     const auto& ps = getPresets();
     const int cur = jlimit (0, (int) ps.size() - 1, proc.currentPreset);
     const String cat = ps[(size_t) cur].category;
-    presetButton.setButtonText (String (ps[(size_t) cur].name) + "  " + (cat == "TIPSY" ? String ("~") : cat == "TAPE" ? String ("T") : String ("*")));
+    presetButton.setButtonText (String (ps[(size_t) cur].name) + "  " + (cat == "TIPSY" ? String ("~") : cat == "ROLLED" ? String ("#") : cat == "TAPE" ? String ("T") : String ("*")));
 
     if (const int rolled = proc.lastRoll.exchange (0)) { die = rolled; repaint (dieBox); }
     if (showMore) repaint (knobArea);
@@ -356,9 +361,9 @@ void GoatSlapEditor::showPresetMenu()
 {
     PopupMenu menu;
     const auto& ps = getPresets();
-    for (const char* cat : { "READY", "TAPE", "TIPSY" })
+    for (const char* cat : { "READY", "TAPE", "TIPSY", "ROLLED" })
     {
-        menu.addSectionHeader (String (cat) == "TIPSY" ? "FEELING TIPSY" : String (cat) == "READY" ? "READY  -  put it on, it's fire" : "TAPE");
+        menu.addSectionHeader (String (cat) == "TIPSY" ? "FEELING TIPSY" : String (cat) == "ROLLED" ? "ROLLED  -  the dice, pushed further" : String (cat) == "READY" ? "READY  -  put it on, it's fire" : "TAPE");
         for (int i = 0; i < (int) ps.size(); ++i)
             if (String (ps[(size_t) i].category) == cat)
                 menu.addItem (i + 1, ps[(size_t) i].name, true, i == proc.currentPreset);
@@ -419,7 +424,8 @@ void GoatSlapEditor::paint (Graphics& g)
         g.drawText ("TIME", 96, 276, 90, 14, Justification::left);
         g.drawText ("HEADS", 206, 276, 132, 14, Justification::left);
         g.drawText ("TAPE SPEED (IPS)", 357, 276, 168, 14, Justification::left);
-        g.drawText ("WHAT CAN GO WRONG", 544, 276, 320, 14, Justification::left);
+        g.drawText ("PACE", 544, 276, 120, 14, Justification::left);
+        g.drawText ("WHAT CAN GO WRONG", 96, 346, 320, 14, Justification::left);
     }
 
     // feeling tipsy box
@@ -448,19 +454,20 @@ void GoatSlapEditor::resized()
     knobArea = { 96, 130, 768, 290 };
     // main knobs
     const int kw = 768 / 4;
-    Knob* bigs[] = { &timeDiv, &mix, &distance, &tone };
+    Knob* bigs[] = { &timeDiv, &mix, &distance, &echoes };
     for (int i = 0; i < 4; ++i) bigs[i]->slider.setBounds (96 + i * kw, 146, kw, 200);
     timeMs.slider.setBounds (timeDiv.slider.getBounds());
     moreButton.setBounds (784, 384, 80, 30);
 
     // MORE view
-    Knob* smalls[] = { &room, &width, &feedback, &duckAmt, &feel, &age, &saturate, &output };
-    for (int i = 0; i < 8; ++i) smalls[i]->slider.setBounds (96 + i * 96, 136, 96, 132);
+    Knob* smalls[] = { &room, &width, &duckAmt, &feel, &age, &saturate, &output };
+    for (int i = 0; i < 7; ++i) smalls[i]->slider.setBounds (96 + i * 96, 136, 96, 132);
     sync.button.setBounds (96, 292, 90, 36);
     for (int i = 0; i < 3; ++i) heads.buttons[i]->setBounds (206 + i * 44, 292, 40, 36);
     for (int i = 0; i < 3; ++i) speed.buttons[i]->setBounds (357 + i * 56, 292, 52, 36);
-    Toggle* ch[] = { &chRev, &chOct, &chStut, &chRoom, &chWob };
-    for (int i = 0; i < 5; ++i) ch[i]->button.setBounds (544 + i * 64, 292, 60, 36);
+    for (int i = 0; i < 3; ++i) pace.buttons[i]->setBounds (544 + i * 56, 292, 52, 36);
+    Toggle* ch[] = { &chRev, &chOct, &chStut, &chRoom, &chWob, &chStop, &chGate, &chHalf, &chRoll };
+    for (int i = 0; i < 9; ++i) ch[i]->button.setBounds (96 + i * 86, 366, 80, 36);
 
     view.setBounds (96, 440, 768, 160);
 

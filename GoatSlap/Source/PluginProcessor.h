@@ -8,7 +8,8 @@ namespace IDs
     GS_ID (sync) GS_ID (division) GS_ID (timeMs) GS_ID (feel) GS_ID (mix) GS_ID (aux)
     GS_ID (distance) GS_ID (room) GS_ID (tone) GS_ID (width) GS_ID (feedback)
     GS_ID (duckOn) GS_ID (duck) GS_ID (machine) GS_ID (speed) GS_ID (age) GS_ID (saturate)
-    GS_ID (heads) GS_ID (doubler) GS_ID (throwOn) GS_ID (tipsy)
+    GS_ID (heads) GS_ID (doubler) GS_ID (throwOn) GS_ID (tipsy) GS_ID (pace)
+    GS_ID (chStop) GS_ID (chGate) GS_ID (chHalf) GS_ID (chRoll)
     GS_ID (chReverse) GS_ID (chOctave) GS_ID (chStutter) GS_ID (chRoom) GS_ID (chWobble) GS_ID (output)
     #undef GS_ID
 }
@@ -16,7 +17,7 @@ namespace IDs
 struct Preset
 {
     const char* name;
-    const char* category;   // READY / TAPE / TIPSY
+    const char* category;   // READY / TAPE / TIPSY / ROLLED
     const char* description;
     std::vector<std::pair<const char*, float>> values;   // plain parameter values
 };

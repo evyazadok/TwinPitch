@@ -7,6 +7,9 @@ using namespace juce;
 // Presets. Each preset starts from the default of every parameter, then sets these.
 // Division index: 0 1/64, 1 1/32T, 2 1/32, 3 1/16T, 4 1/32., 5 1/16, 6 1/8T, 7 1/16., 8 1/8, 9 1/4T, 10 1/8., 11 1/4
 // Machine: 0 Clean, 1 Analog, 2 Radio, 3 Studio Reel, 4 Cassette, 5 Broken 4-Trk, 6 Lo-Fi, 7 Dictaphone
+#define CH(a,b,c,d,e,f,g,h,i) { IDs::chReverse, a }, { IDs::chOctave, b }, { IDs::chStutter, c }, { IDs::chRoom, d }, { IDs::chWobble, e }, \
+    { IDs::chStop, f }, { IDs::chGate, g }, { IDs::chHalf, h }, { IDs::chRoll, i }
+
 const std::vector<Preset>& getPresets()
 {
     static const std::vector<Preset> p = {
@@ -57,6 +60,45 @@ const std::vector<Preset>& getPresets()
             { IDs::chReverse, 0 }, { IDs::chOctave, 0 }, { IDs::chStutter, 1 }, { IDs::chRoom, 0 }, { IDs::chWobble, 1 } } },
         { "Glitch Throw", "TIPSY", "Every throw does something different.",
           { { IDs::division, 5 }, { IDs::mix, 30 }, { IDs::machine, 5 }, { IDs::feedback, 20 }, { IDs::tipsy, 90 }, { IDs::duck, 70 } } },
+
+        // ---------------- ROLLED: the Roll button, curated and pushed further
+        // (gates, tape stops, half-speed, machine-gun rolls). "feedback" is the ECHOES knob. pace: 0 = one decision per repeat, 1 = two, 2 = four
+        { "Gate Keeper", "ROLLED", "The repeats get chopped into rhythmic gates.",
+          { { IDs::division, 5 }, { IDs::mix, 32 }, { IDs::feedback, 35 }, { IDs::tipsy, 85 }, { IDs::pace, 1 }, { IDs::tone, -10 }, { IDs::width, 70 },
+            CH (0,0,0,0,0, 0,1,0,0) } },
+        { "Tape Stop Hook", "ROLLED", "The tape slows to a crawl at the end of the phrase.",
+          { { IDs::division, 8 }, { IDs::mix, 30 }, { IDs::feedback, 30 }, { IDs::tipsy, 70 }, { IDs::machine, 3 }, { IDs::age, 40 }, { IDs::saturate, 50 }, { IDs::tone, -30 },
+            CH (0,0,0,0,0, 1,0,0,0) } },
+        { "Half Time Ghost", "ROLLED", "Some repeats fall an octave, others play backwards.",
+          { { IDs::division, 5 }, { IDs::mix, 30 }, { IDs::feedback, 40 }, { IDs::tipsy, 65 }, { IDs::machine, 1 }, { IDs::distance, 55 }, { IDs::room, 45 }, { IDs::tone, -35 },
+            CH (1,0,0,0,0, 0,0,1,0) } },
+        { "Machine Gun Hook", "ROLLED", "Rolls that build up, like a stutter that wants more.",
+          { { IDs::division, 5 }, { IDs::mix, 28 }, { IDs::feedback, 25 }, { IDs::tipsy, 80 }, { IDs::pace, 1 }, { IDs::width, 85 },
+            CH (0,0,0,0,0, 0,0,0,1) } },
+        { "Grossbeat Lite", "ROLLED", "Gates, stutters and reverses, two decisions per repeat.",
+          { { IDs::division, 5 }, { IDs::mix, 32 }, { IDs::feedback, 45 }, { IDs::tipsy, 90 }, { IDs::pace, 1 }, { IDs::machine, 6 }, { IDs::tone, -20 },
+            CH (1,0,1,0,0, 0,1,0,0) } },
+        { "Chopped Echo", "ROLLED", "Fast chops on long echoes. Pure texture.",
+          { { IDs::division, 8 }, { IDs::mix, 30 }, { IDs::feedback, 55 }, { IDs::tipsy, 75 }, { IDs::pace, 2 }, { IDs::distance, 35 }, { IDs::width, 100 },
+            CH (0,0,1,0,0, 0,1,0,0) } },
+        { "Slow Burn Reverse", "ROLLED", "Big slow echoes that turn around and fade backwards.",
+          { { IDs::division, 11 }, { IDs::mix, 34 }, { IDs::feedback, 60 }, { IDs::tipsy, 55 }, { IDs::machine, 4 }, { IDs::speed, 0 }, { IDs::age, 50 }, { IDs::distance, 60 }, { IDs::room, 55 }, { IDs::tone, -50 },
+            CH (1,0,0,0,0, 0,0,1,0) } },
+        { "Octave Rain", "ROLLED", "Echoes fall and climb an octave at random.",
+          { { IDs::division, 8 }, { IDs::mix, 30 }, { IDs::feedback, 55 }, { IDs::tipsy, 70 }, { IDs::width, 100 }, { IDs::distance, 45 }, { IDs::tone, 0 },
+            CH (0,1,0,0,0, 0,0,1,0) } },
+        { "Broken Phone Call", "ROLLED", "A bad line: gates, stops and stutters.",
+          { { IDs::division, 5 }, { IDs::mix, 34 }, { IDs::feedback, 30 }, { IDs::tipsy, 85 }, { IDs::pace, 1 }, { IDs::machine, 2 },
+            CH (0,0,1,0,0, 1,1,0,0) } },
+        { "Far Away Chops", "ROLLED", "Pushed way back, chopped and rolling.",
+          { { IDs::division, 8 }, { IDs::mix, 32 }, { IDs::feedback, 45 }, { IDs::tipsy, 60 }, { IDs::distance, 90 }, { IDs::room, 70 }, { IDs::tone, -40 },
+            CH (0,0,0,1,0, 0,1,0,1) } },
+        { "Drunk Echo Chamber", "ROLLED", "Wobbly tape that stops and drops. A good mistake.",
+          { { IDs::division, 8 }, { IDs::mix, 34 }, { IDs::feedback, 70 }, { IDs::tipsy, 75 }, { IDs::machine, 5 }, { IDs::age, 75 }, { IDs::distance, 70 }, { IDs::room, 60 }, { IDs::tone, -45 },
+            CH (0,0,0,0,1, 1,0,1,0) } },
+        { "Everything Everywhere", "ROLLED", "All nine mistakes on, four decisions per repeat. Hold on.",
+          { { IDs::division, 5 }, { IDs::mix, 35 }, { IDs::feedback, 55 }, { IDs::tipsy, 100 }, { IDs::pace, 2 }, { IDs::machine, 3 }, { IDs::distance, 40 }, { IDs::width, 100 },
+            CH (1,1,1,1,1, 1,1,1,1) } },
     };
     return p;
 }
@@ -102,8 +144,10 @@ AudioProcessorValueTreeState::ParameterLayout GoatSlapProcessor::createLayout()
                      AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
                          { return v < -60 ? String ("very dark") : v < -15 ? String ("dark") : v <= 15 ? String ("neutral") : v <= 60 ? String ("bright") : String ("very bright"); })));
     addPct (IDs::width, "Width", 50);
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { IDs::feedback, 1 }, "Feedback",
-                     NormalisableRange<float> (0, 90, 0.1f), 5, AudioParameterFloatAttributes().withLabel ("%").withStringFromValueFunction (pct)));
+    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { IDs::feedback, 1 }, "Echoes",
+                     NormalisableRange<float> (0, 100, 0.1f), 5,
+                     AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                         { if (v > 90.0f) return String ("endless"); const int n = goatslap::echoesCount (v); return String (n) + (n == 1 ? " echo" : " echoes"); })));
     addBool (IDs::duckOn, "Duck", true);
     addPct (IDs::duck, "Duck Amount", 50);
     StringArray machines; for (int i = 0; i < 8; ++i) machines.add (goatslap::getMachine (i).name);
@@ -120,6 +164,11 @@ AudioProcessorValueTreeState::ParameterLayout GoatSlapProcessor::createLayout()
     addBool (IDs::chStutter, "Tipsy: Stutter", true);
     addBool (IDs::chRoom, "Tipsy: Room Swap", true);
     addBool (IDs::chWobble, "Tipsy: Wobble", true);
+    addBool (IDs::chStop, "Tipsy: Tape Stop", false);
+    addBool (IDs::chGate, "Tipsy: Gate", false);
+    addBool (IDs::chHalf, "Tipsy: Half Speed", false);
+    addBool (IDs::chRoll, "Tipsy: Roll", false);
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { IDs::pace, 1 }, "Tipsy Pace", StringArray { "1", "2", "4" }, 0));
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { IDs::output, 1 }, "Output",
                      NormalisableRange<float> (-24, 12, 0.1f), 0,
                      AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; })));
@@ -157,7 +206,7 @@ void GoatSlapProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.room = g (IDs::room) / 100.0;
     p.tone = g (IDs::tone) / 100.0;
     p.width = g (IDs::width) / 100.0;
-    p.feedback = g (IDs::feedback) / 100.0;
+    p.feedback = goatslap::echoesToFeedback (g (IDs::feedback));
     p.duckOn = g (IDs::duckOn) > 0.5f;
     p.duck = g (IDs::duck) / 100.0;
     p.machine = (int) g (IDs::machine);
@@ -170,7 +219,10 @@ void GoatSlapProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.tipsy = g (IDs::tipsy) / 100.0;
     p.chaos = (g (IDs::chReverse) > 0.5f ? goatslap::ChaosReverse : 0u) | (g (IDs::chOctave) > 0.5f ? goatslap::ChaosOctave : 0u)
             | (g (IDs::chStutter) > 0.5f ? goatslap::ChaosStutter : 0u) | (g (IDs::chRoom) > 0.5f ? goatslap::ChaosRoom : 0u)
-            | (g (IDs::chWobble) > 0.5f ? goatslap::ChaosWobble : 0u);
+            | (g (IDs::chWobble) > 0.5f ? goatslap::ChaosWobble : 0u) | (g (IDs::chStop) > 0.5f ? goatslap::ChaosStop : 0u)
+            | (g (IDs::chGate) > 0.5f ? goatslap::ChaosGate : 0u) | (g (IDs::chHalf) > 0.5f ? goatslap::ChaosHalf : 0u)
+            | (g (IDs::chRoll) > 0.5f ? goatslap::ChaosRoll : 0u);
+    p.pace = 1 << jlimit (0, 2, (int) g (IDs::pace));
     p.outputDb = g (IDs::output);
     engine.setParams (p);
     engine.process (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
@@ -226,15 +278,17 @@ void GoatSlapProcessor::roll()
     setParam (IDs::distance, r (5, 60));
     setParam (IDs::room, r (0, 80));
     setParam (IDs::width, r (25, 100));
-    setParam (IDs::feedback, r (0, 35));
+    setParam (IDs::feedback, r (8, 50));
     setParam (IDs::age, r (10, 90));
     setParam (IDs::saturate, r (10, 80));
     setParam (IDs::heads, (float) (random.nextFloat() < 0.7f ? 0 : random.nextInt (3)));
     setParam (IDs::doubler, random.nextFloat() < 0.3f ? 1.0f : 0.0f);
     setParam (IDs::tipsy, r (25, 90));
+    const float pr = random.nextFloat();
+    setParam (IDs::pace, pr < 0.5f ? 0.0f : pr < 0.85f ? 1.0f : 2.0f);
     bool any = false;
-    for (auto id : { IDs::chReverse, IDs::chOctave, IDs::chStutter, IDs::chRoom, IDs::chWobble })
-    { const bool on = random.nextFloat() < 0.5f; any |= on; setParam (id, on ? 1.0f : 0.0f); }
+    for (auto id : { IDs::chReverse, IDs::chOctave, IDs::chStutter, IDs::chRoom, IDs::chWobble, IDs::chStop, IDs::chGate, IDs::chHalf, IDs::chRoll })
+    { const bool on = random.nextFloat() < 0.4f; any |= on; setParam (id, on ? 1.0f : 0.0f); }
     if (! any) setParam (IDs::chReverse, 1);
     lastRoll.store (1 + random.nextInt (6));
 }

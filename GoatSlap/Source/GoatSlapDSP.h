@@ -15,7 +15,7 @@
 //    each side (Width), optional extra playback heads, low feedback.
 //  * Machine colours the repeat: Clean, Analog, Radio, Studio Reel, Cassette,
 //    Broken 4-Track, Lo-Fi, Dictaphone. Tape machines have wow/flutter, saturation,
-//    head bump and a Speed control; Age adds wobble, noise and dropouts.
+//    head bump and a Speed control; Age adds wobble and dropouts. No machine adds hiss.
 //  * Duck: the repeat gets out of the way while the singer sings.
 //  * Throw: momentarily raises feedback and level for end-of-phrase throws.
 //  * Feeling Tipsy: on some repeats something "goes wrong" on purpose — the repeat
@@ -138,19 +138,19 @@ public:
     void prepare (double sampleRate)
     {
         sr = sampleRate;
-        for (auto& l : lines) l.prepare ((int) (0.08 * sr));
+        for (auto& l : lines) l.prepare ((int) (0.16 * sr));
         for (auto& f : tone) f.reset();
     }
     void reset() { for (auto& l : lines) l.reset(); for (auto& f : tone) f.reset(); }
     void setTone (double cutoff) { for (auto& f : tone) f.lowPass (sr, cutoff, 0.6); }
     // roomScale 0..1
-    inline void process (double inL, double inR, double roomScale, double& outL, double& outR)
+    inline void process (double inL, double inR, double roomScale, double stretch, double& outL, double& outR)
     {
         static const double tL[kTaps] = { 7.1, 11.3, 16.9, 23.2, 29.4, 37.1, 43.3, 53.0 };
         static const double tR[kTaps] = { 8.9, 13.2, 19.4, 25.8, 31.3, 39.6, 47.2, 57.4 };
         static const double g[kTaps]  = { 0.82, -0.70, 0.61, -0.52, 0.45, -0.38, 0.32, -0.27 };
         lines[0].write ((float) inL); lines[1].write ((float) inR);
-        const double scale = (0.22 + 0.78 * roomScale) * 0.001 * sr;
+        const double scale = (0.22 + 0.78 * roomScale) * stretch * 0.001 * sr;
         double l = 0, r = 0;
         for (int i = 0; i < kTaps; ++i)
         {
@@ -172,7 +172,7 @@ private:
 struct Machine
 {
     const char* name;
-    double lpHz, hpHz, sat, wowMs, flutterMs, noise;
+    double lpHz, hpHz, sat, wowMs, flutterMs;
     int crushBits, downsample;
     double bumpDb;
     bool isTape;
@@ -181,21 +181,37 @@ struct Machine
 inline const Machine& getMachine (int i)
 {
     static const Machine m[8] = {
-        //  name              lp     hp    sat   wow    flut   noise   bits ds bump tape
-        { "Clean",          17000, 110, 0.00, 0.00,  0.00,  0.0,     0, 1, 0.0, false },
-        { "Analog",          3800, 150, 0.30, 0.06,  0.00,  0.0006,  0, 1, 1.0, false },
-        { "Radio",           3200, 650, 0.60, 0.00,  0.00,  0.0008,  0, 1, 0.0, false },
-        { "Studio Reel",    11500,  70, 0.35, 0.16,  0.03,  0.0004,  0, 1, 2.5, true  },
-        { "Cassette",        7000,  90, 0.45, 0.45,  0.06,  0.0015,  0, 1, 1.5, true  },
-        { "Broken 4-Trk",    5200, 120, 0.70, 0.90,  0.12,  0.0030,  0, 1, 2.0, true  },
-        { "Lo-Fi",           6000, 200, 0.20, 0.00,  0.00,  0.0010,  8, 4, 0.0, false },
-        { "Dictaphone",      3500, 450, 0.50, 0.30,  0.20,  0.0040, 10, 2, 0.0, true  },
+        //  name              lp     hp    sat   wow    flut   bits ds bump tape
+        { "Clean",          17000, 110, 0.00, 0.00,  0.00,     0, 1, 0.0, false },
+        { "Analog",          3800, 150, 0.30, 0.06,  0.00,  0, 1, 1.0, false },
+        { "Radio",           3200, 650, 0.60, 0.00,  0.00,  0, 1, 0.0, false },
+        { "Studio Reel",    11500,  70, 0.35, 0.16,  0.03,  0, 1, 2.5, true  },
+        { "Cassette",        7000,  90, 0.45, 0.45,  0.06,  0, 1, 1.5, true  },
+        { "Broken 4-Trk",    5200, 120, 0.70, 0.90,  0.12,  0, 1, 2.0, true  },
+        { "Lo-Fi",           6000, 200, 0.20, 0.00,  0.00,  8, 4, 0.0, false },
+        { "Dictaphone",      3500, 450, 0.50, 0.30,  0.20, 10, 2, 0.0, true  },
     };
     return m[std::clamp (i, 0, 7)];
 }
 
 //==============================================================================
-enum Chaos : uint32_t { ChaosReverse = 1, ChaosOctave = 2, ChaosStutter = 4, ChaosRoom = 8, ChaosWobble = 16 };
+enum Chaos : uint32_t { ChaosReverse = 1, ChaosOctave = 2, ChaosStutter = 4, ChaosRoom = 8, ChaosWobble = 16,
+                        ChaosStop = 32, ChaosGate = 64, ChaosHalf = 128, ChaosRoll = 256 };
+static constexpr int kNumChaos = 9;
+static constexpr uint32_t kAllChaos[kNumChaos] = { ChaosReverse, ChaosOctave, ChaosStutter, ChaosRoom, ChaosWobble,
+                                                    ChaosStop, ChaosGate, ChaosHalf, ChaosRoll };
+
+// ECHOES: one knob (0..100) that sets how many repeats you hear and, with it, how fast they fall.
+// The last audible repeat sits about 24 dB down. Returns feedback (0..0.9).
+inline double echoesToFeedback (double v)
+{
+    v = std::clamp (v, 0.0, 100.0);
+    const double n = 1.0 + 11.0 * (std::min (v, 90.0) / 100.0);
+    const double f = n <= 1.0001 ? 0.0 : std::pow (0.063, 1.0 / (n - 1.0));
+    if (v <= 90.0) return f;
+    return f + (0.9 - f) * ((v - 90.0) / 10.0);
+}
+inline int echoesCount (double v) { return 1 + (int) std::lround (11.0 * (std::min (std::clamp (v, 0.0, 100.0), 90.0) / 100.0)); }
 
 struct Params
 {
@@ -219,6 +235,7 @@ struct Params
     bool   throwOn  = false;
     double tipsy    = 0.0;     // 0..1
     uint32_t chaos  = ChaosReverse | ChaosOctave | ChaosStutter | ChaosRoom | ChaosWobble;
+    int    pace     = 1;       // tipsy decisions per repeat: 1, 2 or 4
     double outputDb = 0.0;
 };
 
@@ -246,13 +263,15 @@ public:
         er.prepare (sr);
         for (auto& s : dblShift) s.prepare (sr);
         for (auto& s : octShift) s.prepare (sr);
+        for (auto& s : subShift) s.prepare (sr);
 
-        for (auto* s : { &timeL, &timeR, &mixDry, &mixWet, &erGain, &dryGain, &fbSm, &duckSm, &throwSm, &dblSm, &outSm, &roomSm, &wobbleSm, &evSm })
+        for (auto* s : { &timeL, &timeR, &mixDry, &mixWet, &erGain, &dryGain, &fbSm, &duckSm, &throwSm, &dblSm, &outSm, &roomSm, &wobbleSm, &evSm, &gateSm })
             s->prepare (sr, 40.0);
         timeL.prepare (sr, 120.0); timeR.prepare (sr, 120.0);   // slower = tape-like pitch bend on time changes
         roomSm.prepare (sr, 60.0);
         throwSm.prepare (sr, 90.0);
         evSm.prepare (sr, 4.0);
+        gateSm.prepare (sr, 1.5);
         envAtt = std::exp (-1.0 / (0.004 * sr)); envRel = std::exp (-1.0 / (0.120 * sr));
         hfAtt  = std::exp (-1.0 / (0.002 * sr)); hfRel  = std::exp (-1.0 / (0.060 * sr));
         vizEvery = std::max (1, (int) (sr * 0.012));
@@ -266,7 +285,9 @@ public:
         er.reset();
         for (auto& s : dblShift) s.reset();
         for (auto& s : octShift) s.reset();
-        for (int c = 0; c < 2; ++c) { lp[c].reset(); hp[c].reset(); bump[c].reset(); deessLP[c].reset(); hfEnv[c] = allEnv[c] = 0; held[c] = 0; }
+        for (auto& s : subShift) s.reset();
+        gateSm.reset (1.0); gateMask = 0xF;
+        for (int c = 0; c < 2; ++c) { lp[c].reset(); hp[c].reset(); bump[c].reset(); deessLP[c].reset(); dryLp[c].reset(); hfEnv[c] = allEnv[c] = 0; held[c] = 0; }
         env = 0; wowPh = flutPh = 0; driftL = driftR = 0;
         segCounter = 0; segLen = 1; event = 0; stutterSlice = 1;
         dropGain = 1.0; dropTimer = 0;
@@ -290,8 +311,10 @@ public:
         const double tDry = p.aux ? 0.0 : std::min (1.0, 2.0 * (1.0 - mix));
         const double tWet = p.aux ? 1.0 : std::min (1.0, 2.0 * mix);
         const double dist = std::clamp (p.distance, 0.0, 1.0);
-        const double tEr = std::pow (dist, 1.1) * 1.1;
-        const double tDryDist = 1.0 - 0.35 * dist;   // the voice steps back as the room comes up
+        const double tEr = std::pow (dist, 1.05) * 1.5;
+        const double tDryDist = 1.0 - 0.72 * std::pow (dist, 1.2);   // the voice steps far back as the room comes up
+        const double distStretch = 1.0 + 0.9 * dist;              // and the room itself gets bigger
+        const double dryLpHz = 19000.0 * std::pow (0.14, std::pow (dist, 1.3));   // air absorption: far = duller
         const double tFb = std::clamp (p.feedback, 0.0, 0.9);
         const double tOut = std::pow (10.0, p.outputDb / 20.0);
 
@@ -300,7 +323,7 @@ public:
             timeL.reset (tL); timeR.reset (tR); mixDry.reset (tDry); mixWet.reset (tWet);
             erGain.reset (tEr); dryGain.reset (tDryDist); fbSm.reset (tFb); duckSm.reset (p.duckOn ? p.duck : 0.0);
             throwSm.reset (p.throwOn ? 1.0 : 0.0); dblSm.reset (p.dbl ? 1.0 : 0.0); outSm.reset (tOut);
-            roomSm.reset (p.room); wobbleSm.reset (0.0); evSm.reset (0.0);
+            roomSm.reset (p.room); wobbleSm.reset (0.0); evSm.reset (0.0); gateSm.reset (1.0);
             segLen = std::max (1, (int) tL);
             primed = true;
         }
@@ -317,7 +340,6 @@ public:
         const double flutDepth = m.flutterMs * ageMul * 0.001 * sr;
         const double wowRate = (m.isTape ? 0.55 / speedMul : 0.35) / sr;
         const double flutRate = 7.3 / sr;
-        const double noiseAmt = m.noise * ageMul;
         const bool dropouts = p.machine == 5 || (m.isTape && p.age > 0.8);
         const double crushStep = m.crushBits > 0 ? std::pow (2.0, -(double) m.crushBits + 1) : 0.0;
         const int ds = std::max (1, m.downsample);
@@ -328,6 +350,7 @@ public:
         const double headG[3] = { 1.0, heads >= 2 ? 0.72 : 0.0, heads >= 3 ? 0.52 : 0.0 };
         const double headNorm = 1.0 / (headG[0] + headG[1] + headG[2]);
         const double tipsy = std::clamp (p.tipsy, 0.0, 1.0);
+        const int pace = p.pace >= 4 ? 4 : p.pace >= 2 ? 2 : 1;
 
         for (int i = 0; i < n; ++i)
         {
@@ -341,7 +364,8 @@ public:
                     bump[c].peak (sr, 95.0 * speedMul, 0.9, m.bumpDb);
                     deessLP[c].lowPass (sr, 5500.0, 0.7071);
                 }
-                er.setTone (7500.0 * (1.0 - 0.55 * dist) + 1500.0);
+                er.setTone (7500.0 * (1.0 - 0.72 * dist) + 1100.0);
+                for (int c = 0; c < 2; ++c) dryLp[c].lowPass (sr, dryLpHz, 0.6);
             }
 
             const double inL = left[i], inR = right[i];
@@ -355,31 +379,42 @@ public:
             const double duckDb = -20.0 * duckSm.next() * thr * (1.0 - thw);
             const double duckG = std::pow (10.0, duckDb / 20.0);
 
-            // ---- tipsy event scheduler (one decision per repeat period)
+            // ---- tipsy event scheduler (one decision per repeat period, or per half / quarter of it)
             if (++segCounter >= segLen)
             {
                 segCounter = 0;
-                segLen = std::max ((int) (0.05 * sr), (int) timeL.v);
+                segLen = std::max ((int) (0.03 * sr), (int) (timeL.v / pace));
                 event = 0;
-                if (tipsy > 0.0 && p.chaos != 0 && rng.uni() < tipsy * 0.65)
+                if (tipsy > 0.0 && p.chaos != 0 && rng.uni() < std::min (1.0, tipsy * (0.65 + 0.1 * (pace - 1))))
                 {
-                    uint32_t opts[5]; int k = 0;
-                    for (uint32_t b : { (uint32_t) ChaosReverse, (uint32_t) ChaosOctave, (uint32_t) ChaosStutter, (uint32_t) ChaosRoom, (uint32_t) ChaosWobble })
-                        if (p.chaos & b) opts[k++] = b;
-                    event = opts[rng.u32() % (uint32_t) k];
-                    if (event == ChaosRoom) roomSm.t = rng.uni();
-                    stutterSlice = std::max ((int) (0.035 * sr), segLen / (2 + (int) (rng.u32() % 3)));
+                    uint32_t opts[kNumChaos]; int k = 0;
+                    for (uint32_t b : kAllChaos) if (p.chaos & b) opts[k++] = b;
+                    if (k > 0)
+                    {
+                        event = opts[rng.u32() % (uint32_t) k];
+                        if (event == ChaosRoom) roomSm.t = rng.uni();
+                        stutterSlice = std::max ((int) (0.035 * sr), segLen / (2 + (int) (rng.u32() % 3)));
+                        if (event == ChaosRoll) stutterSlice = std::max ((int) (0.012 * sr), segLen / (6 + (int) (rng.u32() % 6)));
+                        if (event == ChaosGate)
+                        {
+                            do { gateMask = rng.u32() & 0xF; } while (gateMask == 0 || gateMask == 0xF);
+                            gateSlice = std::max (1, segLen / 4);
+                        }
+                    }
                 }
                 if (event != ChaosRoom) roomSm.t = p.room;
             }
             // fade window around the segment (avoids clicks when events start/stop)
             const int fadeLen = std::max (16, (int) (0.006 * sr));
             const double segEnv = std::min (1.0, std::min ((double) segCounter / fadeLen, (double) (segLen - segCounter) / fadeLen));
-            const bool altActive = event == ChaosReverse || event == ChaosOctave || event == ChaosStutter;
+            const bool altActive = event == ChaosReverse || event == ChaosOctave || event == ChaosStutter || event == ChaosStop
+                                || event == ChaosGate || event == ChaosHalf || event == ChaosRoll;
             evSm.t = altActive ? 1.0 : 0.0;
             const double eMix = evSm.next() * std::max (0.0, segEnv);
             wobbleSm.t = event == ChaosWobble ? 1.0 : 0.0;
             const double wob = wobbleSm.next();
+            gateSm.t = event == ChaosGate ? (double) ((gateMask >> std::min (3, segCounter / gateSlice)) & 1) : 1.0;
+            const double gate = gateSm.next();
 
             // ---- tape modulation
             wowPh += wowRate; if (wowPh >= 1.0) wowPh -= 1.0;
@@ -428,9 +463,19 @@ public:
                         alt = w * lines[c].read (D + k - kk);
                     }
                     else if (event == ChaosOctave) alt = octShift[c].process (tap, 2.0, 2.0, 28.0) * 0.9;
+                    else if (event == ChaosHalf) alt = subShift[c].process (tap, 0.5, 2.0, 28.0) * 0.95;
+                    else if (event == ChaosGate) alt = tap * gate;
+                    else if (event == ChaosStop) alt = lines[c].read (D + 0.85 * k * k / (2.0 * (double) segLen));   // the tape slows to a crawl
+                    else if (event == ChaosRoll)
+                    {
+                        const double kk = std::fmod (k, (double) stutterSlice);
+                        const double w = std::min (1.0, std::min (kk / 24.0, ((double) stutterSlice - kk) / 24.0));
+                        alt = w * lines[c].read (D + k - kk) * (0.35 + 0.65 * k / (double) segLen);   // machine-gun that builds
+                    }
                     tap = (1.0 - eMix) * tap + eMix * alt;
                 }
                 if (event != ChaosOctave) octShift[c].process (tap, 2.0, 2.0, 28.0);   // keep it primed
+                if (event != ChaosHalf) subShift[c].process (tap, 0.5, 2.0, 28.0);
 
                 // machine colour
                 double y = hp[c].process (lp[c].process (tap));
@@ -438,7 +483,6 @@ public:
                 if (satAmt > 1e-4) y = std::tanh (satDrive * y + 0.08 * satAmt) / std::tanh (satDrive) - std::tanh (0.08 * satAmt) / std::tanh (satDrive);
                 if (ds > 1) { if ((sampleCounter % (uint64_t) ds) == 0) held[c] = y; y = held[c]; }
                 if (crushStep > 0) y = std::round (y / crushStep) * crushStep;
-                if (noiseAmt > 0) y += noiseAmt * rng.bi();
                 y *= dropGain;
 
                 // de-ess the send (so S's don't spit into the repeats)
@@ -471,20 +515,21 @@ public:
 
             // space (early reflections of the dry voice)
             double erL, erR;
-            er.process (inL, inR, roomSm.next(), erL, erR);
+            er.process (inL, inR, roomSm.next(), distStretch, erL, erR);
+            const double dryF[2] = { dryLp[0].process (inL), dryLp[1].process (inR) };
 
             const double wg = mixWet.next() * duckG * (1.0 + 0.4 * thw);
             const double dg = mixDry.next(), eg = erGain.next(), dd = dryGain.next(), og = outSm.next();
             const double wetL = wetOut[0] * wg, wetR = wetOut[1] * wg;
-            const double outL = (inL * dd * dg + erL * eg * (p.aux ? 1.0 : dg) + wetL) * og;
-            const double outR = (inR * dd * dg + erR * eg * (p.aux ? 1.0 : dg) + wetR) * og;
+            const double outL = (dryF[0] * dd * dg + erL * eg * (p.aux ? 1.0 : dg) + wetL) * og;
+            const double outR = (dryF[1] * dd * dg + erR * eg * (p.aux ? 1.0 : dg) + wetR) * og;
             left[i] = (float) outL;
             right[i] = (float) outR;
 
             // visualizer
             vizDry = std::max (vizDry, a);
             vizWet = std::max (vizWet, std::max (std::abs (wetL), std::abs (wetR)));
-            if (eMix > 0.5 || wob > 0.5 || event == ChaosRoom) vizEv = (uint8_t) event;
+            if (eMix > 0.5 || wob > 0.5 || event == ChaosRoom) vizEv = 1;
             if (++vizCount >= vizEvery)
             {
                 const int wi = viz.writeIndex.load (std::memory_order_relaxed);
@@ -503,14 +548,15 @@ private:
     Params params;
     DelayLine lines[2];
     EarlyReflections er;
-    MicroShifter dblShift[2], octShift[2];
-    Biquad lp[2], hp[2], bump[2], deessLP[2];
+    MicroShifter dblShift[2], octShift[2], subShift[2];
+    Biquad lp[2], hp[2], bump[2], deessLP[2], dryLp[2];
     double hfEnv[2] {}, allEnv[2] {}, held[2] {};
-    Smoother timeL, timeR, mixDry, mixWet, erGain, dryGain, fbSm, duckSm, throwSm, dblSm, outSm, roomSm, wobbleSm, evSm;
+    Smoother timeL, timeR, mixDry, mixWet, erGain, dryGain, fbSm, duckSm, throwSm, dblSm, outSm, roomSm, wobbleSm, evSm, gateSm;
     double env = 0, envAtt = 0, envRel = 0, hfAtt = 0, hfRel = 0;
     double wowPh = 0, flutPh = 0, driftL = 0, driftR = 0, dropGain = 1.0;
     int dropTimer = 0;
-    int segCounter = 0, segLen = 1, stutterSlice = 1, filterCountdown = 0;
+    int segCounter = 0, segLen = 1, stutterSlice = 1, filterCountdown = 0, gateSlice = 1;
+    uint32_t gateMask = 0xF;
     uint32_t event = 0;
     int vizEvery = 576, vizCount = 0;
     double vizDry = 0, vizWet = 0; uint8_t vizEv = 0;
