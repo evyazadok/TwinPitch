@@ -214,8 +214,8 @@ public:
 
             // ---- effect intensity
             const double k = std::clamp (cur.alien * 1.25, 0.0, 1.25);
-            const double depthE = std::clamp (dep * k, 0.0, 1.2) * (cur.tuned && tunedActive ? 0.12 : 1.0);
-            const double fbE = std::clamp (fb * k, -0.96, 0.96);
+            const double depthE = std::clamp (dep * k * 0.6, 0.0, 1.2) * (cur.tuned && tunedActive ? 0.12 : 1.0);
+            const double fbE = std::clamp (fb * k * 0.5, -0.96, 0.96);
             const double toneHz = 1500.0 * std::pow (14.0, tn);
             const double toneC = 1.0 - std::exp (-2.0 * kPi * std::min (toneHz, 0.45 * sr) / sr);
 
@@ -242,7 +242,7 @@ public:
 
             // ---- how much effect (alien, and tight: the effect lives on the attack)
             tightEnv *= tightDecay;
-            const double wetAmt = std::pow (std::clamp (cur.alien * 1.6, 0.0, 1.0), 0.8) * (1.0 - cur.tight + cur.tight * tightEnv);
+            const double wetAmt = 0.42 * std::pow (std::clamp (cur.alien * 1.25, 0.0, 1.25), 1.0) * (1.0 - cur.tight + cur.tight * tightEnv);
             wetS.t = wetAmt; const double wa = wetS.next();
             double el = dl + wa * (w0 - dl), er = dr + wa * (w1 - dr);
 
