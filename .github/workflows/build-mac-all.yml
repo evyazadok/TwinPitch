@@ -1,0 +1,108 @@
+name: Build all plugins (macOS)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plugin: TwinPitch
+            dir: .
+            product: TwinPitch
+          - plugin: VoxMorph
+            dir: VoxMorph
+            product: VoxMorph
+          - plugin: GoatSlap
+            dir: GoatSlap
+            product: GOAT SLAP
+          - plugin: Hangover
+            dir: Hangover
+            product: HANGOVER
+          - plugin: SecretWeapon
+            dir: SecretWeapon
+            product: SECRET WEAPON
+          - plugin: Toaster
+            dir: Toaster
+            product: TOASTER
+          - plugin: Bouncer
+            dir: Bouncer
+            product: BOUNCER
+          - plugin: Snitch
+            dir: Snitch
+            product: SNITCH
+          - plugin: Thief
+            dir: Thief
+            product: THIEF
+          - plugin: Kots
+            dir: Kots
+            product: KOTS
+          - plugin: Chariph
+            dir: Chariph
+            product: CHARIPH
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Space Mono font (SIL Open Font License)
+        continue-on-error: true
+        run: |
+          mkdir -p Resources
+          for f in SpaceMono-Regular SpaceMono-Bold SpaceMono-Italic; do
+            curl -sSfL -o Resources/$f.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/$f.ttf"
+          done
+          curl -sSfL -o Resources/OFL.txt "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/OFL.txt"
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: "Build (universal: Apple Silicon + Intel)"
+        run: cmake --build build --config Release -j4
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          A="build/${{ matrix.plugin }}_artefacts/Release"
+          P="${{ matrix.product }}"
+          cp -R "$A/AU/$P.component" dist/
+          cp -R "$A/VST3/$P.vst3" dist/
+          cp -R "$A/Standalone/$P.app" dist/
+          codesign --force --deep -s - dist/*.component dist/*.vst3 dist/*.app
+          cd dist && zip -r -y "../${{ matrix.plugin }}-mac.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.plugin }}-mac
+          path: ${{ matrix.dir }}/${{ matrix.plugin }}-mac.zip
+
+  # Public downloads for Mac (no GitHub account needed):
+  #   .../releases/download/mac-latest/<Plugin>-mac.zip
+  release:
+    needs: build
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-mac"
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release delete mac-latest --cleanup-tag --yes -R "${{ github.repository }}" || true
+          gh release create mac-latest dist/*.zip -R "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Dror Audio plugins for Mac (latest)" \
+            --notes "Mac builds (AU + VST3 + app), universal for Apple Silicon and Intel."
