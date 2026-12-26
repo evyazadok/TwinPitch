@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(LSSnap VERSION 1.0.0)
+set(CMAKE_CXX_STANDARD 17)
+add_subdirectory(${JUCE_DIR} JUCE)
+juce_add_console_app(lssnap)
+target_sources(lssnap PRIVATE Snap.cpp ../../Source/PluginProcessor.cpp ../../Source/PluginEditor.cpp)
+target_compile_definitions(lssnap PRIVATE LS_HAS_FONT=0 JucePlugin_Name="LASAGNA" JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(lssnap PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_gui_basics juce::juce_dsp)

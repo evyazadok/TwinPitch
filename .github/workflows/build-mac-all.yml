@@ -43,6 +43,9 @@ jobs:
           - plugin: Chariph
             dir: Chariph
             product: CHARIPH
+          - plugin: Lasagna
+            dir: Lasagna
+            product: LASAGNA
     runs-on: macos-15
     timeout-minutes: 60
     defaults:
